@@ -141,7 +141,7 @@ secrets. Имя переменной `GITHUB_TOKEN` в локальном про
 
 ### Требования
 
-- Docker Engine/Desktop с Compose v2.
+- Docker Engine/Desktop с Compose v2. Для локального MinIO на ARM64 нужна поддержка запуска `linux/amd64`.
 - .NET SDK 10 для локального запуска, миграций и тестов.
 - Доступ к приватным NuGet-пакетам.
 - Свободные порты из таблицы ниже.
@@ -238,6 +238,10 @@ dotnet run --project src/FileService.Web --no-launch-profile --urls http://local
 Для остановки контейнера API: `docker compose stop file-service`.
 
 ### Настройки хранилища
+
+Docker Compose и интеграционные тесты используют [зеркало MinIO Community](https://github.com/Projekt-Manager-Org/minio-mirror)
+для разработки и тестов. Образ закреплён по digest в `docker-compose.yml` и `IntegrationTestsWebFactory.cs`.
+При обновлении проверьте оба места и повторите интеграционные тесты.
 
 `FileStorageOptions:Endpoint` — адрес S3 для сервиса, `ExternalEndpoint` — адрес,
 доступный клиенту, который использует подписанную ссылку. При локальном Docker-запуске
@@ -359,8 +363,8 @@ Respawn очищает бизнес-таблицу, не удаляя служе
 
 Проверяются обычная и multipart-загрузка, чтение, отмена, удаление, публикация
 Ready/Deleted, откат данных вместе с сообщением, сохранение outbox при отключённом
-брокере и доставка после его восстановления. Тест отказа выключает только свой
-тестовый RabbitMQ. Последний проверенный запуск: **31 успешный тест**.
+брокере и доставка после его восстановления. Отдельный тест проверяет выдачу
+документа Swagger. Тест отказа выключает только свой тестовый RabbitMQ.
 
 Транспорт проверяется через отдельную очередь `tests.asset-events` и RabbitMQ
 management API. Эти тесты не запускают реальный DirectoryService: его обработчики
