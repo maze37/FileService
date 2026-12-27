@@ -82,6 +82,9 @@ public class AssetEventsTests : FileServiceBaseTests
         await factory.Broker.StopApplicationAsync();
         try
         {
+            using var readiness = await AppHttpClient.GetAsync("/health/ready");
+            readiness.EnsureSuccessStatusCode();
+
             var response = await CompleteUpload(init.AssetId);
             Assert.True(response.IsSuccessStatusCode);
             Assert.Equal(MediaStatus.UPLOADED, (await GetAsset(init.AssetId)).Status);

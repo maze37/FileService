@@ -218,13 +218,30 @@ dotnet ef database update \
 После подготовки БД и `.env`:
 
 ```sh
-docker compose up -d --build file-service
+docker compose up -d --build --wait --wait-timeout 90 file-service
 docker compose logs -f file-service
 ```
 
 Откройте Swagger по адресу из таблицы. Compose явно задаёт порт 8003 через
 `ASPNETCORE_URLS`; при запуске образа отдельно от compose учитывайте, что Dockerfile
 пока содержит порт 8002.
+
+### Проверки состояния API
+
+```sh
+curl -fsS http://localhost:8003/health/live
+curl -fsS http://localhost:8003/health/ready
+```
+
+`/health/live` проверяет, отвечает ли процесс. `/health/ready` возвращает `200`, когда
+сервис может обратиться к таблице `files.media_assets` в PostgreSQL, видит обязательные
+бакеты S3 и читает Redis. При недоступности зависимости readiness возвращает `503`.
+Compose использует readiness для статуса контейнера API, поэтому для свежей БД
+сначала выполни [миграции](#база-данных). Проверка таблицы дополняет этот шаг.
+
+RabbitMQ должен быть готов при запуске Compose. После запуска кратковременная потеря
+брокера позволяет продолжать работу через outbox. Проверять доставку событий следует
+отдельно, по [асинхронным событиям](#асинхронные-события) и их потребителям.
 
 ### Приложение из IDE или CLI
 
