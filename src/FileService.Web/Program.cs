@@ -1,5 +1,6 @@
 using FileService.Core.Messaging;
 using FileService.Web.Configuration;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Serilog;
 
 try
@@ -22,6 +23,8 @@ try
 
     await app.ConfigureExtensions();
     app.MapControllers();
+    app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+    app.MapHealthChecks("/health/ready");
 
     await app.RunAsync().ConfigureAwait(false);
 }

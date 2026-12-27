@@ -347,8 +347,9 @@ public class S3Provider : IDisposable, IS3Provider
     {
         try
         {
-            await _s3Client.ListBucketsAsync(new ListBucketsRequest(), cancellationToken);
-            return true;
+            var response = await _s3Client.ListBucketsAsync(new ListBucketsRequest(), cancellationToken);
+            return _fileStorageOptions.RequiredBuckets.All(requiredBucket =>
+                response.Buckets?.Any(bucket => bucket.BucketName == requiredBucket) == true);
         }
         catch (Exception ex)
         {

@@ -35,6 +35,8 @@ public class CancelUploadHandler : ICommandHandler<CancelUploadCommand, CancelUp
             return assetResult.Error;
 
         var asset = assetResult.Value;
+        if (asset.UploadId is not null)
+            return Error.Conflict("media.asset.cancel.multipart", "Для отмены multipart-загрузки используйте multipart/abort.");
         
         var transaction = await _transactionManager.BeginTransactionAsync(cancellationToken);
         if (transaction.IsFailure)

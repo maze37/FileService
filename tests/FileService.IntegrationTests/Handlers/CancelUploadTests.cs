@@ -1,3 +1,4 @@
+using System.Net;
 using FileService.Domain.Assets;
 using FileService.Domain.Enums;
 using FileService.IntegrationTests.Infrastructure;
@@ -48,6 +49,19 @@ public class CancelUploadTests : FileServiceBaseTests
         var second = await CancelUpload(init.AssetId);
 
         Assert.False(second.IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task Cancel_CompletedUpload_ReturnsConflictAndPreservesObject()
+    {
+        var assetId = await UploadFile(RandomBytes(KB));
+
+        using var rejected = await CancelUpload(assetId);
+
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        var asset = await GetAsset(assetId);
+        Assert.Equal(MediaStatus.UPLOADED, asset.Status);
+        Assert.True(await ObjectExists(asset));
     }
 
     [Fact]

@@ -1,3 +1,6 @@
+using System.Net;
+using FileService.Contracts;
+using FileService.Contracts.Dtos;
 using FileService.Domain.Assets;
 using FileService.Domain.Enums;
 using FileService.IntegrationTests.Infrastructure;
@@ -24,14 +27,22 @@ public class DeleteFileTests : FileServiceBaseTests
     }
 
     [Fact]
-    public async Task GetFile_AfterDelete_Fails()
+    public async Task Delete_AfterDownload_PreventsReadingUsingTheOldUrl()
     {
         Guid id = await UploadFile(RandomBytes(KB));
-        await DeleteFile(id);
+        using var fileResponse = await GetFile(id);
+        var file = await fileResponse.HandleResponseAsync<GetFileResponse>();
+        Assert.True(file.IsSuccess);
+        using var initialDownload = await HttpClient.GetAsync(file.Value.DownloadUrl);
+        initialDownload.EnsureSuccessStatusCode();
 
-        var response = await GetFile(id);
+        using var deleted = await DeleteFile(id);
+        deleted.EnsureSuccessStatusCode();
 
-        Assert.False(response.IsSuccessStatusCode);
+        using var afterDelete = await GetFile(id);
+        using var oldDownload = await HttpClient.GetAsync(file.Value.DownloadUrl);
+        Assert.Equal(HttpStatusCode.Conflict, afterDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, oldDownload.StatusCode);
     }
 
     [Fact]

@@ -141,7 +141,7 @@ secrets. Имя переменной `GITHUB_TOKEN` в локальном про
 
 ### Требования
 
-- Docker Engine/Desktop с Compose v2.
+- Docker Engine/Desktop с Compose v2. Для локального MinIO на ARM64 нужна поддержка запуска `linux/amd64`.
 - .NET SDK 10 для локального запуска, миграций и тестов.
 - Доступ к приватным NuGet-пакетам.
 - Свободные порты из таблицы ниже.
@@ -218,13 +218,30 @@ dotnet ef database update \
 После подготовки БД и `.env`:
 
 ```sh
-docker compose up -d --build file-service
+docker compose up -d --build --wait --wait-timeout 90 file-service
 docker compose logs -f file-service
 ```
 
 Откройте Swagger по адресу из таблицы. Compose явно задаёт порт 8003 через
 `ASPNETCORE_URLS`; при запуске образа отдельно от compose учитывайте, что Dockerfile
 пока содержит порт 8002.
+
+### Проверки состояния API
+
+```sh
+curl -fsS http://localhost:8003/health/live
+curl -fsS http://localhost:8003/health/ready
+```
+
+`/health/live` проверяет, отвечает ли процесс. `/health/ready` возвращает `200`, когда
+сервис может обратиться к таблице `files.media_assets` в PostgreSQL, видит обязательные
+бакеты S3 и читает Redis. При недоступности зависимости readiness возвращает `503`.
+Compose использует readiness для статуса контейнера API, поэтому для свежей БД
+сначала выполни [миграции](#база-данных). Проверка таблицы дополняет этот шаг.
+
+RabbitMQ должен быть готов при запуске Compose. После запуска кратковременная потеря
+брокера позволяет продолжать работу через outbox. Проверять доставку событий следует
+отдельно, по [асинхронным событиям](#асинхронные-события) и их потребителям.
 
 ### Приложение из IDE или CLI
 
@@ -238,6 +255,10 @@ dotnet run --project src/FileService.Web --no-launch-profile --urls http://local
 Для остановки контейнера API: `docker compose stop file-service`.
 
 ### Настройки хранилища
+
+Docker Compose и интеграционные тесты используют [зеркало MinIO Community](https://github.com/Projekt-Manager-Org/minio-mirror)
+для разработки и тестов. Образ закреплён по digest в `docker-compose.yml` и `IntegrationTestsWebFactory.cs`.
+При обновлении проверьте оба места и повторите интеграционные тесты.
 
 `FileStorageOptions:Endpoint` — адрес S3 для сервиса, `ExternalEndpoint` — адрес,
 доступный клиенту, который использует подписанную ссылку. При локальном Docker-запуске
@@ -260,7 +281,7 @@ dotnet run --project src/FileService.Web --no-launch-profile --urls http://local
 | GET | `/api/files/{id}` | Получить информацию и ссылку на файл |
 | GET | `/api/files` | Получить файлы по целевой сущности |
 | GET | `/api/files/{id}/exists` | Проверить существование и готовность |
-| PATCH | `/api/files/{id}/cancel` | Отменить загрузку |
+| PATCH | `/api/files/{id}/cancel` | Отменить обычную загрузку в статусе `UPLOADING` |
 | DELETE | `/api/files/{id}` | Удалить ассет |
 | POST | `/api/files/multipart/start` | Начать multipart-загрузку |
 | POST | `/api/files/multipart/complete` | Завершить multipart-загрузку |
@@ -359,8 +380,8 @@ Respawn очищает бизнес-таблицу, не удаляя служе
 
 Проверяются обычная и multipart-загрузка, чтение, отмена, удаление, публикация
 Ready/Deleted, откат данных вместе с сообщением, сохранение outbox при отключённом
-брокере и доставка после его восстановления. Тест отказа выключает только свой
-тестовый RabbitMQ. Последний проверенный запуск: **31 успешный тест**.
+брокере и доставка после его восстановления. Отдельный тест проверяет выдачу
+документа Swagger. Тест отказа выключает только свой тестовый RabbitMQ.
 
 Транспорт проверяется через отдельную очередь `tests.asset-events` и RabbitMQ
 management API. Эти тесты не запускают реальный DirectoryService: его обработчики

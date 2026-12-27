@@ -11,6 +11,8 @@ WORKDIR /src
 COPY ["nuget.config", "."]
 
 COPY ["src/FileService.Web/FileService.Web.csproj", "src/FileService.Web/"]
+COPY ["src/FileService.Contracts/FileService.Contracts.csproj", "src/FileService.Contracts/"]
+COPY ["src/FileService.Shared.Messaging/FileService.Shared.Messaging.csproj", "src/FileService.Shared.Messaging/"]
 COPY ["src/FileService.Core/FileService.Core.csproj", "src/FileService.Core/"]
 COPY ["src/FileService.Domain/FileService.Domain.csproj", "src/FileService.Domain/"]
 COPY ["src/FileService.Infrastructure.Postgres/FileService.Infrastructure.Postgres.csproj", "src/FileService.Infrastructure.Postgres/"]

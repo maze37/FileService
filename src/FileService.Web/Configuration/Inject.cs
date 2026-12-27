@@ -24,9 +24,14 @@ public static class Inject
             options.SuppressModelStateInvalidFilter = true;
         });
 
+        var healthCheckTimeout = TimeSpan.FromSeconds(2);
         services.AddHealthChecks()
-            .AddCheck<S3HealthCheck>("s3-storage")
-            .AddNpgSql(configuration.GetConnectionString("Database")!, name: "postgres");
+            .AddCheck<S3HealthCheck>("s3-storage", timeout: healthCheckTimeout)
+            .AddCheck<RedisHealthCheck>("redis", timeout: healthCheckTimeout)
+            .AddNpgSql(configuration.GetConnectionString(ConnectionStringNames.DATABASE)!,
+                healthQuery: "SELECT 1 FROM files.media_assets LIMIT 0",
+                name: "postgres",
+                timeout: healthCheckTimeout);
         
         return services;
     }

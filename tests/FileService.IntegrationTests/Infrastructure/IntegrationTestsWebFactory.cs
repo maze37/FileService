@@ -30,8 +30,8 @@ public class IntegrationTestsWebFactory : WebApplicationFactory<Program>, IAsync
         .WithPassword("1234")
         .Build();
     
-    private readonly MinioContainer _minioContainer = new MinioBuilder()
-        .WithImage("minio/minio")
+    private readonly MinioContainer _minioContainer = new MinioBuilder(
+        "ghcr.io/projekt-manager-org/minio:RELEASE.2025-09-07T16-13-09Z@sha256:a1a8bd4ac40ad7881a245bab97323e18f971e4d4cba2c2007ec1bedd21cbaba2")
         .WithUsername("minioadmin")
         .WithPassword("minioadmin")
         .Build();
@@ -50,7 +50,8 @@ public class IntegrationTestsWebFactory : WebApplicationFactory<Program>, IAsync
                 ["ConnectionStrings:Database"] = _dbContainer.GetConnectionString(),
                 ["ConnectionStrings:RabbitMq"] = Broker.ConnectionString,
                 ["FileStorageOptions:AccessKey"] = "minioadmin",
-                ["FileStorageOptions:SecretKey"] = "minioadmin"
+                ["FileStorageOptions:SecretKey"] = "minioadmin",
+                ["FileStorageOptions:RecommendedChunkSizeBytes"] = (8 * 1024 * 1024).ToString()
             });
         });
 
