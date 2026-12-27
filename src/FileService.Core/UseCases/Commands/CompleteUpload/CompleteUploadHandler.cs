@@ -46,8 +46,6 @@ public class CompleteUploadHandler : ICommandHandler<CompleteUploadCommand, Comp
             return Error.Conflict("media.asset.cannot.complete", $"Нельзя завершить загрузку: текущий статус {asset.Status}");
         }
         
-        string bucket = asset.AssetType.ToBucketName();
-
         var metadataResult = await _s3Provider.GetObjectMetadataAsync(
             asset.StorageKey,
             cancellationToken);
@@ -63,7 +61,7 @@ public class CompleteUploadHandler : ICommandHandler<CompleteUploadCommand, Comp
         if (transaction.IsFailure)
             return transaction.Error;
 
-        var completeResult = asset.MarkUploaded();
+        var completeResult = asset.CompleteUpload(metadataResult.Value);
         
         if (completeResult.IsFailure)
         {

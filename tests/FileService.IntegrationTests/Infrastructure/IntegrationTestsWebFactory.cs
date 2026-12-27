@@ -50,7 +50,8 @@ public class IntegrationTestsWebFactory : WebApplicationFactory<Program>, IAsync
                 ["ConnectionStrings:Database"] = _dbContainer.GetConnectionString(),
                 ["ConnectionStrings:RabbitMq"] = Broker.ConnectionString,
                 ["FileStorageOptions:AccessKey"] = "minioadmin",
-                ["FileStorageOptions:SecretKey"] = "minioadmin"
+                ["FileStorageOptions:SecretKey"] = "minioadmin",
+                ["FileStorageOptions:RecommendedChunkSizeBytes"] = (8 * 1024 * 1024).ToString()
             });
         });
 

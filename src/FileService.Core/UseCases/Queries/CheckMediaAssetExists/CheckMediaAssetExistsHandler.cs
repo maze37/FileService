@@ -27,9 +27,14 @@ public class CheckMediaAssetExistsAndReadyHandler : IQueryHandlerWithResult<Chec
         if (asset is null)
             return new CheckMediaAssetExistsAndReadyResponse(false, false, "Unavailable");
 
+        string? storedContentType = asset.StorageMetadata?.ContentType;
+        string contentType = string.IsNullOrWhiteSpace(storedContentType)
+            ? asset.MediaData.ContentType.Value
+            : storedContentType;
+
         return new CheckMediaAssetExistsAndReadyResponse(
             AssetExists: true,
             IsReady: asset.Status == MediaStatus.UPLOADED,
-            ContentType: asset.StorageMetadata.ContentType);
+            ContentType: contentType);
     }
 }

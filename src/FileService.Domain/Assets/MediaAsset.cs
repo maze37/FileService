@@ -216,6 +216,7 @@ public abstract class MediaAsset
 
         StorageMetadata = metadata;
         Status = MediaStatus.UPLOADED;
+        UpdatedWhen = DateTimeOffset.UtcNow;
         return UnitResult.Success<Error>();
     }
 }
