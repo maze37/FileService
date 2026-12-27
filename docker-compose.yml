@@ -113,7 +113,7 @@ services:
         - bash
         - -ec
         - >-
-          exec 3<>/dev/tcp/127.0.0.1/8003;
+          exec 3<>"/dev/tcp/127.0.0.1/$${ASPNETCORE_URLS##*:}";
           printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
           read -r status <&3;
           [[ "$$status" == 'HTTP/1.1 200 '* ]]

@@ -193,6 +193,9 @@ public abstract class MediaAsset
         if (Status == MediaStatus.PENDING)
             return Error.Conflict("media.asset.cannot.cancel.pending", "Нельзя отменить файл, который никогда не загружался");
 
+        if (Status != MediaStatus.UPLOADING)
+            return Error.Conflict("media.asset.cannot.cancel", $"Нельзя отменить загрузку: текущий статус {Status}");
+
         Status = MediaStatus.CANCELLED;
         UpdatedWhen = DateTimeOffset.UtcNow;
         return UnitResult.Success<Error>();

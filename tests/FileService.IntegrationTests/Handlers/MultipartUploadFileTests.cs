@@ -89,6 +89,19 @@ public class MultipartUploadFileTests : FileServiceBaseTests
     }
 
     [Fact]
+    public async Task Cancel_MultipartUpload_RequiresMultipartAbort()
+    {
+        var upload = await StartMultipartUpload(KB, Guid.NewGuid());
+
+        using var rejected = await CancelUpload(upload.MediaAssetId);
+
+        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        Assert.Equal(MediaStatus.UPLOADING, (await GetAsset(upload.MediaAssetId)).Status);
+        using var aborted = await AbortMultipartUpload(upload);
+        aborted.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task Abort_AfterUploadingPart_RemovesAssetAndInvalidatesPartUrl()
     {
         byte[] data = RandomBytes(KB);

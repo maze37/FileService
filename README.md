@@ -281,7 +281,7 @@ Docker Compose и интеграционные тесты используют [
 | GET | `/api/files/{id}` | Получить информацию и ссылку на файл |
 | GET | `/api/files` | Получить файлы по целевой сущности |
 | GET | `/api/files/{id}/exists` | Проверить существование и готовность |
-| PATCH | `/api/files/{id}/cancel` | Отменить загрузку |
+| PATCH | `/api/files/{id}/cancel` | Отменить обычную загрузку в статусе `UPLOADING` |
 | DELETE | `/api/files/{id}` | Удалить ассет |
 | POST | `/api/files/multipart/start` | Начать multipart-загрузку |
 | POST | `/api/files/multipart/complete` | Завершить multipart-загрузку |

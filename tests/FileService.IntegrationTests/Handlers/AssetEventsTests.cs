@@ -1,10 +1,14 @@
 using FileService.Core.Abstractions;
+using FileService.Core.UseCases.Commands.CompleteUpload;
 using FileService.Domain.Enums;
 using FileService.Infrastructure.Postgres;
 using FileService.IntegrationTests.Infrastructure;
 using IntegrationEvents.Files.Events;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Wolverine.EntityFrameworkCore;
 
 namespace FileService.IntegrationTests.Handlers;
 
@@ -105,6 +109,73 @@ public class AssetEventsTests : FileServiceBaseTests
             await Task.Delay(100);
         } while (DateTime.UtcNow < deadline);
         Assert.Equal(0, pending);
+    }
+
+    [Fact]
+    public async Task CompleteUpload_WithStaleState_DoesNotCommitSecondAssetReady()
+    {
+        var data = RandomBytes(KB);
+        var init = await InitiateUpload(data);
+        using var uploaded = await PutToUrl(init.UploadUrl, data);
+        uploaded.EnsureSuccessStatusCode();
+        var command = new CompleteUploadCommand(init.AssetId);
+        await using var staleScope = Services.CreateAsyncScope();
+        var db = staleScope.ServiceProvider.GetRequiredService<FileServiceDbContext>();
+        var staleAsset = await db.MediaAssets.SingleAsync(asset => asset.Id == init.AssetId);
+        Assert.Equal(MediaStatus.UPLOADING, staleAsset.Status);
+
+        await factory.Broker.StopApplicationAsync();
+        try
+        {
+            using var completed = await CompleteUpload(init.AssetId);
+            completed.EnsureSuccessStatusCode();
+
+            var staleHandler = staleScope.ServiceProvider.GetRequiredService<CompleteUploadHandler>();
+            var rejected = await staleHandler.HandleAsync(command, CancellationToken.None);
+
+            Assert.True(rejected.IsFailure);
+            Assert.Equal(MediaStatus.UPLOADED, (await GetAsset(init.AssetId)).Status);
+            await ExecuteInDb(async context => Assert.Equal(1, await PendingMessages(context, init.AssetId)));
+        }
+        finally
+        {
+            await factory.Broker.StartApplicationAsync();
+        }
+
+        await factory.Broker.WaitForAsync("asset.ready.user", init.AssetId);
+    }
+
+    [Fact]
+    public async Task CompleteUpload_WhenOutboxFlushFailsAfterCommit_ReturnsSuccessAndDeliversEvent()
+    {
+        var data = RandomBytes(KB);
+        var init = await InitiateUpload(data);
+        using var uploaded = await PutToUrl(init.UploadUrl, data);
+        uploaded.EnsureSuccessStatusCode();
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FileServiceDbContext>();
+        var failingOutbox = new Mock<IDbContextOutbox<FileServiceDbContext>>();
+        failingOutbox.SetupGet(outbox => outbox.DbContext).Returns(db);
+        failingOutbox.Setup(outbox => outbox.FlushOutgoingMessagesAsync())
+            .ThrowsAsync(new IOException("Simulated post-commit flush failure"));
+        await using var transaction = new TransactionManager(failingOutbox.Object, NullLogger<TransactionManager>.Instance);
+        var handler = ActivatorUtilities.CreateInstance<CompleteUploadHandler>(scope.ServiceProvider, transaction);
+
+        await factory.Broker.StopApplicationAsync();
+        try
+        {
+            var response = await handler.HandleAsync(new CompleteUploadCommand(init.AssetId), CancellationToken.None);
+
+            Assert.Equal(MediaStatus.UPLOADED, (await GetAsset(init.AssetId)).Status);
+            await ExecuteInDb(async context => Assert.Equal(1, await PendingMessages(context, init.AssetId)));
+            Assert.True(response.IsSuccess);
+        }
+        finally
+        {
+            await factory.Broker.StartApplicationAsync();
+        }
+
+        await factory.Broker.WaitForAsync("asset.ready.user", init.AssetId);
     }
 
     private static Task<int> PendingMessages(FileServiceDbContext db, Guid assetId) =>

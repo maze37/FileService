@@ -29,6 +29,7 @@ public class MediaAssetConfiguration : IEntityTypeConfiguration<MediaAsset>
             .HasConversion<string>()
             .HasMaxLength(LengthConstants.SHORT_LENGTH)
             .HasColumnName("status")
+            .IsConcurrencyToken()
             .IsRequired();
 
         builder.Property(x => x.IsTemporary)

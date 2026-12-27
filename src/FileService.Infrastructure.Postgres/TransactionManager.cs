@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using SharedKernel;
 using Wolverine.EntityFrameworkCore;
+using Wolverine.EntityFrameworkCore.Internals;
+using Wolverine.Transports;
 
 namespace FileService.Infrastructure.Postgres;
 
@@ -44,12 +46,15 @@ public class TransactionManager : ITransactionManager, IAsyncDisposable
         if (_currentTransaction is null)
             return GeneralErrors.DatabaseError();
 
+        Guid[] outgoingIds;
         try
         {
+            outgoingIds = _outbox.DbContext.ChangeTracker.Entries<OutgoingMessage>()
+                .Where(entry => entry.State == EntityState.Added)
+                .Select(entry => entry.Entity.Id)
+                .ToArray();
             await _outbox.DbContext.SaveChangesAsync(cancellationToken);
             await _currentTransaction.CommitAsync(cancellationToken);
-            await _outbox.FlushOutgoingMessagesAsync();
-            return UnitResult.Success<Error>();
         }
         catch (DbUpdateConcurrencyException ex)
         {
@@ -73,6 +78,18 @@ public class TransactionManager : ITransactionManager, IAsyncDisposable
         {
             await DisposeTransactionAsync();
         }
+
+        try
+        {
+            await _outbox.FlushOutgoingMessagesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Transaction committed, but immediate outbox dispatch failed.");
+            await ReleaseOutgoingMessagesAsync(outgoingIds);
+        }
+
+        return UnitResult.Success<Error>();
     }
 
     public async ValueTask DisposeAsync()
@@ -119,6 +136,26 @@ public class TransactionManager : ITransactionManager, IAsyncDisposable
         }
     }
     
+    private async Task ReleaseOutgoingMessagesAsync(Guid[] outgoingIds)
+    {
+        if (outgoingIds.Length == 0)
+            return;
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            // Wolverine can recover persisted outgoing envelopes that have no active owner.
+            await _outbox.DbContext.Set<OutgoingMessage>()
+                .Where(message => outgoingIds.Contains(message.Id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(message => message.OwnerId, TransportConstants.AnyNode),
+                    timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to release committed outbox messages for recovery: {MessageIds}", outgoingIds);
+        }
+    }
+
     private async Task RollbackAsync(CancellationToken cancellationToken)
     {
         try
